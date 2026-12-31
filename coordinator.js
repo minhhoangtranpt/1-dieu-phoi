@@ -123,8 +123,7 @@ const SCORE_RUBRIC = [
 const DEFAULT_PROJECT_CONFIG = {
   title: 'Hệ thống Chuyển ngữ & Đánh giá Chuyên gia',
   sourceLang: 'Tiếng Anh',
-  targetLang: 'Tiếng Việt',
-  description: ''
+  targetLang: 'Tiếng Việt'
 };
 
 // ============================================================================
@@ -153,8 +152,8 @@ const state = {
   backSubFilter: 'ALL',
   expertSubFilter: 'ALL',
   questionsMode: 'view',        // 'view' | 'edit'
-  questionsDraft: null,         // Mảng câu hỏi đang chỉnh sửa [{ id, groupLabel, source, note }]
-  projectConfigDraft: null,     // { title, sourceLang, targetLang, description }
+  questionsDraft: null,         // Mảng câu hỏi đang chỉnh sửa [{ id, source }]
+  projectConfigDraft: null,     // { title, sourceLang, targetLang }
   synthesisMode: 'view',        // 'view' | 'edit'
   synthesisFilter: 'ALL',       // 'ALL' | 'UNFINISHED'
   submittedModalKind: 'forward',
@@ -776,7 +775,6 @@ function startRealtimeListeners() {
         title: String(data.title || DEFAULT_PROJECT_CONFIG.title).trim(),
         sourceLang: String(data.sourceLang || DEFAULT_PROJECT_CONFIG.sourceLang).trim(),
         targetLang: String(data.targetLang || DEFAULT_PROJECT_CONFIG.targetLang).trim(),
-        description: String(data.description || '').trim(),
         updatedAt: data.updatedAt || ''
       };
       updateProjectTitleDOM();
@@ -1294,7 +1292,6 @@ async function saveProjectConfig(e) {
   const title = String(draft.title || '').trim() || DEFAULT_PROJECT_CONFIG.title;
   const sourceLang = String(draft.sourceLang || '').trim() || DEFAULT_PROJECT_CONFIG.sourceLang;
   const targetLang = String(draft.targetLang || '').trim() || DEFAULT_PROJECT_CONFIG.targetLang;
-  const description = String(draft.description || '').trim();
 
   try {
     const nowIso = new Date().toISOString();
@@ -1302,7 +1299,6 @@ async function saveProjectConfig(e) {
       title,
       sourceLang,
       targetLang,
-      description,
       updatedAt: nowIso,
       updatedBy: getUserEmail(fbUser)
     };
@@ -1322,16 +1318,12 @@ function enterQuestionsEditMode() {
   const ordered = getOrderedItems();
   state.questionsDraft = ordered.map(it => ({
     id: it.id,
-    groupLabel: it.groupLabel || '',
-    source: it.source || '',
-    note: it.note || ''
+    source: it.source || ''
   }));
   if (state.questionsDraft.length === 0) {
     state.questionsDraft.push({
       id: `item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      groupLabel: '',
-      source: '',
-      note: ''
+      source: ''
     });
   }
   state.questionsMode = 'edit';
@@ -1346,14 +1338,9 @@ function cancelQuestionsEditMode() {
 
 function addQuestionDraftRow() {
   if (!Array.isArray(state.questionsDraft)) state.questionsDraft = [];
-  const prevGroup = state.questionsDraft.length > 0
-    ? (state.questionsDraft[state.questionsDraft.length - 1].groupLabel || '')
-    : '';
   state.questionsDraft.push({
     id: `item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    groupLabel: prevGroup,
-    source: '',
-    note: ''
+    source: ''
   });
   renderCoordinatorPage();
 }
@@ -1389,9 +1376,7 @@ async function saveQuestionsDraft() {
   const cleaned = state.questionsDraft
     .map(r => ({
       id: String(r.id || `item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`).trim(),
-      groupLabel: String(r.groupLabel || '').trim(),
-      source: String(r.source || '').trim(),
-      note: String(r.note || '').trim()
+      source: String(r.source || '').trim()
     }))
     .filter(r => r.source.length > 0);
 
@@ -1410,10 +1395,10 @@ async function saveQuestionsDraft() {
       batch.set(getItemDoc(r.id), {
         id: r.id,
         order: idx,
-        group: r.groupLabel || 'GENERAL',
-        groupLabel: r.groupLabel,
+        group: '',
+        groupLabel: '',
         source: r.source,
-        note: r.note,
+        note: '',
         updatedAt: nowIso
       }, { merge: true });
     });
@@ -1478,11 +1463,12 @@ async function handleBulkImportSubmit() {
       const arr = JSON.parse(raw);
       if (!Array.isArray(arr)) throw new Error('JSON phải là một mảng danh sách câu hỏi.');
       parsed = arr
-        .map(x => ({
-          groupLabel: String(x.groupLabel || x.section || x.group || '').trim(),
-          source: String(x.source || x.originalText || x.text || x.question || '').trim(),
-          note: String(x.note || x.contextNote || '').trim()
-        }))
+        .map(x => {
+          if (typeof x === 'string') return { source: x.trim() };
+          return {
+            source: String((x && (x.source || x.originalText || x.text || x.question)) || '').trim()
+          };
+        })
         .filter(x => x.source.length > 0);
     } catch (err) {
       if (errEl) {
@@ -1493,21 +1479,7 @@ async function handleBulkImportSubmit() {
     }
   } else {
     const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    parsed = lines.map(line => {
-      const sep = line.includes('|') ? '|' : (line.includes('\t') ? '\t' : null);
-      if (!sep) {
-        return { groupLabel: '', source: line, note: '' };
-      }
-      const parts = line.split(sep).map(p => p.trim());
-      if (parts.length === 2) {
-        return { groupLabel: parts[0], source: parts[1], note: '' };
-      }
-      return {
-        groupLabel: parts[0] || '',
-        source: parts[1] || '',
-        note: parts.slice(2).join(' | ')
-      };
-    }).filter(x => x.source.length > 0);
+    parsed = lines.map(line => ({ source: line })).filter(x => x.source.length > 0);
   }
 
   if (parsed.length === 0) {
@@ -1541,10 +1513,10 @@ async function handleBulkImportSubmit() {
       batch.set(getItemDoc(newId), {
         id: newId,
         order: startOrder + idx,
-        group: row.groupLabel || 'GENERAL',
-        groupLabel: row.groupLabel,
+        group: '',
+        groupLabel: '',
         source: row.source,
-        note: row.note,
+        note: '',
         updatedAt: nowIso
       });
     });
@@ -1603,8 +1575,8 @@ function renderQuestionsSection() {
           Lưu thông tin
         </button>
       </div>
-      <div class="p-5 grid grid-cols-1 md:grid-cols-3 gap-3.5">
-        <div class="md:col-span-3">
+      <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div class="md:col-span-2">
           <label class="block text-xs font-bold text-sky-950 mb-1">Tên bộ câu hỏi / Thang đo</label>
           <input
             type="text"
@@ -1631,16 +1603,6 @@ function renderQuestionsSection() {
             data-bind-project-config="targetLang"
             value="${escapeHtml(cfg.targetLang || '')}"
             oninput="updateProjectConfigDraft('targetLang', this.value)"
-            class="w-full px-3.5 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 outline-none bg-white text-sky-950"
-          />
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-sky-950 mb-1">Mô tả / Ghi chú chung</label>
-          <input
-            type="text"
-            data-bind-project-config="description"
-            value="${escapeHtml(cfg.description || '')}"
-            oninput="updateProjectConfigDraft('description', this.value)"
             class="w-full px-3.5 py-2 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 outline-none bg-white text-sky-950"
           />
         </div>
@@ -1683,22 +1645,18 @@ function renderQuestionsSection() {
             </div>
           ` : `
             <div class="overflow-x-auto">
-              <table class="w-full border-collapse min-w-[720px]">
+              <table class="w-full border-collapse min-w-[560px]">
                 <thead>
                   <tr class="bg-sky-100/80 text-sky-950 border-b border-sky-200 text-xs uppercase tracking-wider font-bold">
                     <th class="border-r border-sky-200 px-2 py-3 text-center w-14">STT</th>
-                    <th class="border-r border-sky-200 px-3 py-3 text-left w-[20%]">NHÓM / PHẦN</th>
-                    <th class="border-r border-sky-200 px-3.5 py-3 text-left w-[52%]">NỘI DUNG BẢN GỐC (${escapeHtml(getSourceLangLabel().toUpperCase())})</th>
-                    <th class="px-3 py-3 text-left">GHI CHÚ NGỮ CẢNH</th>
+                    <th class="px-3.5 py-3 text-left">NỘI DUNG BẢN GỐC (${escapeHtml(getSourceLangLabel().toUpperCase())})</th>
                   </tr>
                 </thead>
                 <tbody>
                   ${ordered.map((it, idx) => `
                     <tr class="border-b border-sky-200 hover:bg-sky-50/30">
                       <td class="border-r border-sky-200 px-2 py-2.5 text-center align-middle font-bold text-xs text-sky-900 bg-sky-50/40">${idx + 1}</td>
-                      <td class="border-r border-sky-200 px-3 py-2.5 text-left align-middle text-xs sm:text-sm text-sky-800 font-medium whitespace-pre-wrap">${it.groupLabel ? escapeHtml(it.groupLabel) : '<span class="text-slate-400 font-normal">—</span>'}</td>
-                      <td class="border-r border-sky-200 px-3.5 py-2.5 text-left align-middle text-sm text-sky-950 whitespace-pre-wrap">${escapeHtml(it.source)}</td>
-                      <td class="px-3 py-2.5 text-left align-middle text-xs sm:text-sm text-slate-600 whitespace-pre-wrap">${it.note ? escapeHtml(it.note) : '<span class="text-slate-400">—</span>'}</td>
+                      <td class="px-3.5 py-2.5 text-left align-middle text-sm text-sky-950 whitespace-pre-wrap">${escapeHtml(it.source)}</td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -1727,28 +1685,18 @@ function renderQuestionsSection() {
 
       <div class="bg-white rounded-2xl border border-sky-200 shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
-          <table class="w-full border-collapse min-w-[820px]">
+          <table class="w-full border-collapse min-w-[620px]">
             <thead>
               <tr class="bg-sky-100/80 text-sky-950 border-b border-sky-200 text-xs uppercase tracking-wider font-bold">
-                <th class="border-r border-sky-200 px-2 py-3 text-center w-12">STT</th>
-                <th class="border-r border-sky-200 px-2.5 py-3 text-left w-[20%]">NHÓM / PHẦN</th>
-                <th class="border-r border-sky-200 px-3 py-3 text-left w-[48%]">NỘI DUNG BẢN GỐC (${escapeHtml(getSourceLangLabel().toUpperCase())})</th>
-                <th class="border-r border-sky-200 px-2.5 py-3 text-left">GHI CHÚ</th>
-                <th class="px-2 py-3 text-center w-24">THAO TÁC</th>
+                <th class="border-r border-sky-200 px-2 py-3 text-center w-14">STT</th>
+                <th class="border-r border-sky-200 px-3 py-3 text-left">NỘI DUNG BẢN GỐC (${escapeHtml(getSourceLangLabel().toUpperCase())})</th>
+                <th class="px-2 py-3 text-center w-28">THAO TÁC</th>
               </tr>
             </thead>
             <tbody>
               ${draftRows.map((row, idx) => `
                 <tr class="border-b border-sky-200 hover:bg-sky-50/20">
                   <td class="border-r border-sky-200 px-2 py-2 text-center align-middle font-bold text-xs text-sky-900 bg-sky-50/40 select-none">${idx + 1}</td>
-                  <td onclick="focusCellTextarea(this)" class="border-r border-sky-200 px-2.5 py-2 align-middle bg-white cursor-text focus-within:ring-2 focus-within:ring-inset focus-within:ring-sky-400">
-                    <textarea
-                      rows="1"
-                      data-bind-question="${escapeAttr(row.id)}:groupLabel"
-                      oninput="updateQuestionDraftField('${escapeAttr(row.id)}', 'groupLabel', this.value); autoResizeTextarea(this)"
-                      class="block w-full bg-transparent text-xs sm:text-sm text-sky-900 outline-none resize-none overflow-hidden"
-                    >${escapeHtml(row.groupLabel || '')}</textarea>
-                  </td>
                   <td onclick="focusCellTextarea(this)" class="border-r border-sky-200 px-3 py-2 align-middle bg-white cursor-text focus-within:ring-2 focus-within:ring-inset focus-within:ring-sky-400">
                     <textarea
                       rows="1"
@@ -1756,14 +1704,6 @@ function renderQuestionsSection() {
                       oninput="updateQuestionDraftField('${escapeAttr(row.id)}', 'source', this.value); autoResizeTextarea(this)"
                       class="block w-full bg-transparent text-sm text-sky-950 outline-none resize-none overflow-hidden"
                     >${escapeHtml(row.source || '')}</textarea>
-                  </td>
-                  <td onclick="focusCellTextarea(this)" class="border-r border-sky-200 px-2.5 py-2 align-middle bg-white cursor-text focus-within:ring-2 focus-within:ring-inset focus-within:ring-sky-400">
-                    <textarea
-                      rows="1"
-                      data-bind-question="${escapeAttr(row.id)}:note"
-                      oninput="updateQuestionDraftField('${escapeAttr(row.id)}', 'note', this.value); autoResizeTextarea(this)"
-                      class="block w-full bg-transparent text-xs sm:text-sm text-slate-700 outline-none resize-none overflow-hidden"
-                    >${escapeHtml(row.note || '')}</textarea>
                   </td>
                   <td class="px-2 py-2 text-center align-middle whitespace-nowrap space-x-1">
                     <button type="button" title="Lên" onclick="moveQuestionDraftRow(${idx}, -1)" class="w-6 h-6 rounded border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-900 text-xs font-bold">↑</button>
@@ -3860,18 +3800,6 @@ function openOriginalPreviewModal() {
     return;
   }
 
-  // Gom nhóm các mục liên tiếp có cùng groupLabel để hiển thị rõ ràng, mạch lạc
-  const groupedSections = [];
-  ordered.forEach((it, idx) => {
-    const gLabel = String(it.groupLabel || '').trim();
-    const last = groupedSections[groupedSections.length - 1];
-    if (!last || last.label !== gLabel) {
-      groupedSections.push({ label: gLabel, items: [{ ...it, stt: idx + 1 }] });
-    } else {
-      last.items.push({ ...it, stt: idx + 1 });
-    }
-  });
-
   body.innerHTML = `
     <div class="bg-white p-6 sm:p-8 rounded-xl border border-sky-200 shadow-sm max-w-3xl mx-auto text-slate-900 space-y-5">
       <div class="border-b-2 border-sky-800 pb-3 space-y-1">
@@ -3879,29 +3807,18 @@ function openOriginalPreviewModal() {
         <p class="text-xs text-slate-600">
           Ngôn ngữ gốc: <strong>${escapeHtml(getSourceLangLabel())}</strong> → Ngôn ngữ đích: <strong>${escapeHtml(getTargetLangLabel())}</strong> • Tổng cộng <strong>${ordered.length} mục</strong>
         </p>
-        ${state.projectConfig && state.projectConfig.description
-          ? `<p class="text-xs text-slate-600 pt-1">${escapeHtml(state.projectConfig.description)}</p>`
-          : ''}
       </div>
 
-      ${groupedSections.map(sec => `
-        <div class="space-y-2">
-          ${sec.label ? `<div class="bg-sky-50 px-3 py-1.5 font-bold text-xs tracking-wide text-sky-950 rounded">${escapeHtml(sec.label)}</div>` : ''}
-          <table class="w-full border-collapse text-sm">
-            <tbody>
-              ${sec.items.map(it => `
-                <tr class="border-b border-slate-200">
-                  <td class="py-2 pr-3 font-bold text-sky-900 w-10 align-top text-center">${it.stt}</td>
-                  <td class="py-2 text-slate-800 whitespace-pre-wrap leading-relaxed">
-                    <div>${escapeHtml(it.source)}</div>
-                    ${it.note ? `<div class="text-xs text-slate-500 mt-0.5 italic">Ghi chú: ${escapeHtml(it.note)}</div>` : ''}
-                  </td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-        </div>
-      `).join('')}
+      <table class="w-full border-collapse text-sm">
+        <tbody>
+          ${ordered.map((it, idx) => `
+            <tr class="border-b border-slate-200">
+              <td class="py-2 pr-3 font-bold text-sky-900 w-10 align-top text-center">${idx + 1}</td>
+              <td class="py-2 text-slate-800 whitespace-pre-wrap leading-relaxed">${escapeHtml(it.source)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
     </div>
   `;
   openModal('original-preview-modal');
