@@ -281,24 +281,13 @@
             placeholder="https://..."
             class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950 font-mono"
           />
-          <p class="text-[11px] text-slate-500 mt-1.5">Dán đường dẫn trang tương ứng để lưu chung cho Điều phối viên. Để trống nếu muốn xóa link.</p>
+          <p id="invite-link-hint" class="text-[11px] text-slate-500 mt-1.5">Dán đường dẫn trang tương ứng để lưu chung cho Điều phối viên. Để trống nếu muốn xóa link.</p>
         </div>
         <div class="pt-3 border-t border-sky-100 flex justify-end gap-2">
           <button type="button" onclick="closeModal('invite-link-modal')" class="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 transition">Hủy</button>
           <button id="invite-link-submit-btn" type="submit" class="px-4 py-2 text-xs font-semibold rounded-xl bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white shadow-sm transition">Lưu link</button>
         </div>
       </form>
-    </div>
-  </div>
-
-  <!-- Modal Xem toàn bộ Bản gốc -->
-  <div id="original-preview-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-sky-950/40 backdrop-blur-sm p-4">
-    <div class="bg-white rounded-2xl shadow-xl max-w-4xl w-full overflow-hidden border border-sky-200 flex flex-col max-h-[90vh]">
-      <div class="bg-sky-100 text-sky-950 border-b border-sky-200 px-5 py-4 flex items-center justify-between shrink-0">
-        <h3 class="font-bold text-base">Xem toàn bộ Bộ câu hỏi Bản gốc</h3>
-        <button type="button" onclick="closeModal('original-preview-modal')" class="text-sky-700 hover:text-sky-950 p-1 rounded-lg">✕</button>
-      </div>
-      <div id="original-preview-modal-body" class="p-6 overflow-y-auto flex-1 bg-sky-50/40"></div>
     </div>
   </div>
 
