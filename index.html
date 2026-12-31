@@ -194,9 +194,8 @@
         <div class="p-3.5 rounded-xl bg-sky-50/70 border border-sky-200 text-xs text-sky-950 space-y-1">
           <div class="font-bold">Định dạng hỗ trợ (mỗi dòng 1 mục câu hỏi):</div>
           <ul class="list-disc pl-5 space-y-0.5 text-slate-700">
-            <li>Chỉ nhập nội dung câu hỏi trên mỗi dòng.</li>
-            <li>Phân tách bằng dấu <code>|</code> hoặc <code>Tab</code> (dán trực tiếp từ Excel): <code>Nhóm | Nội dung câu hỏi | Ghi chú</code>.</li>
-            <li>Hoặc dán trực tiếp mảng JSON: <code>[{"groupLabel":"Phần 1","source":"Câu hỏi...","note":""}]</code>.</li>
+            <li>Mỗi dòng là một mục câu hỏi bản gốc (có thể dán trực tiếp từ Word hoặc Excel).</li>
+            <li>Hoặc dán mảng JSON: <code>["Câu hỏi 1", "Câu hỏi 2"]</code> hoặc <code>[{"source":"Câu hỏi 1"}]</code>.</li>
           </ul>
         </div>
 
@@ -216,7 +215,7 @@
           <textarea
             id="bulk-import-text"
             rows="10"
-            placeholder="Tiêu đề | Questionnaire Title&#10;Hướng dẫn | Please answer all questions below&#10;Phần 1 | 1. Question item one | Ghi chú ngữ cảnh"
+            placeholder="Questionnaire Title&#10;Please answer all questions below&#10;1. Question item one"
             class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-sky-200 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 outline-none bg-white text-sky-950 font-mono leading-relaxed"
           ></textarea>
         </div>
