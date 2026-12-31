@@ -123,7 +123,8 @@ const SCORE_RUBRIC = [
 const DEFAULT_PROJECT_CONFIG = {
   title: 'Hệ thống Chuyển ngữ & Đánh giá Chuyên gia',
   sourceLang: 'Tiếng Anh',
-  targetLang: 'Tiếng Việt'
+  targetLang: 'Tiếng Việt',
+  originalUrl: ''
 };
 
 // ============================================================================
@@ -540,7 +541,7 @@ function initCoordinatorAuth() {
   document.addEventListener('click', (e) => {
     if (state.openInviteMenuKey && !e.target.closest('[data-invite-menu-wrap]')) {
       state.openInviteMenuKey = null;
-      renderSidebarInviteLinks();
+      renderSidebar();
     }
   });
 
@@ -775,6 +776,7 @@ function startRealtimeListeners() {
         title: String(data.title || DEFAULT_PROJECT_CONFIG.title).trim(),
         sourceLang: String(data.sourceLang || DEFAULT_PROJECT_CONFIG.sourceLang).trim(),
         targetLang: String(data.targetLang || DEFAULT_PROJECT_CONFIG.targetLang).trim(),
+        originalUrl: String(data.originalUrl || '').trim(),
         updatedAt: data.updatedAt || ''
       };
       updateProjectTitleDOM();
@@ -996,7 +998,7 @@ function toggleSidebar() {
 function toggleInviteLinkMenu(key, event) {
   if (event) event.stopPropagation();
   state.openInviteMenuKey = state.openInviteMenuKey === key ? null : key;
-  renderSidebarInviteLinks();
+  renderSidebar();
 }
 
 function renderSidebarInviteLinks() {
@@ -1049,19 +1051,33 @@ function renderSidebarInviteLinks() {
 
 function openInviteLinkModal(key) {
   state.openInviteMenuKey = null;
-  renderSidebarInviteLinks();
+  renderSidebar();
 
-  const meta = INVITE_LINK_ITEMS.find(x => x.key === key);
+  const isOriginal = key === 'original';
+  const meta = isOriginal ? { key: 'original', label: 'Bản gốc' } : INVITE_LINK_ITEMS.find(x => x.key === key);
   if (!meta) return;
+
   const titleEl = document.getElementById('invite-link-modal-title');
   const keyEl = document.getElementById('invite-link-key');
   const urlEl = document.getElementById('invite-link-url');
+  const hintEl = document.getElementById('invite-link-hint');
   const errEl = document.getElementById('invite-link-error');
   const btnEl = document.getElementById('invite-link-submit-btn');
 
-  if (titleEl) titleEl.textContent = `Cập nhật Link mời — ${meta.label}`;
+  if (titleEl) {
+    titleEl.textContent = isOriginal ? 'Cập nhật Link Bản gốc' : `Cập nhật Link mời — ${meta.label}`;
+  }
   if (keyEl) keyEl.value = key;
-  if (urlEl) urlEl.value = (state.inviteLinks && state.inviteLinks[key]) || '';
+  if (urlEl) {
+    urlEl.value = isOriginal
+      ? String((state.projectConfig && state.projectConfig.originalUrl) || '')
+      : String((state.inviteLinks && state.inviteLinks[key]) || '');
+  }
+  if (hintEl) {
+    hintEl.textContent = isOriginal
+      ? 'Dán đường dẫn tài liệu bản gốc (Google Drive, PDF, trang web...) để mở khi bấm Xem bản gốc. Để trống nếu muốn xóa link.'
+      : 'Dán đường dẫn trang tương ứng để lưu chung cho Điều phối viên. Để trống nếu muốn xóa link.';
+  }
   if (errEl) errEl.classList.add('hidden');
   if (btnEl) {
     btnEl.disabled = false;
@@ -1085,7 +1101,8 @@ async function handleInviteLinkSubmit(e) {
 
   const key = (keyEl ? keyEl.value : '').trim();
   const url = (urlEl ? urlEl.value : '').trim();
-  const meta = INVITE_LINK_ITEMS.find(x => x.key === key);
+  const isOriginal = key === 'original';
+  const meta = isOriginal ? { key: 'original', label: 'Bản gốc' } : INVITE_LINK_ITEMS.find(x => x.key === key);
   if (!meta) return;
 
   if (url && !/^https?:\/\//i.test(url)) {
@@ -1104,17 +1121,29 @@ async function handleInviteLinkSubmit(e) {
   }
 
   try {
-    await setDoc(getInviteLinksDoc(), {
-      [key]: url,
-      updatedAt: new Date().toISOString(),
-      updatedBy: getUserEmail(fbUser)
-    }, { merge: true });
-    state.inviteLinks[key] = url;
-    renderSidebarInviteLinks();
-    closeModal('invite-link-modal');
-    showToast(url ? `Đã lưu link mời ${meta.label}.` : `Đã xóa link mời ${meta.label}.`, 'success');
+    if (isOriginal) {
+      await setDoc(getProjectConfigDoc(), {
+        originalUrl: url,
+        updatedAt: new Date().toISOString(),
+        updatedBy: getUserEmail(fbUser)
+      }, { merge: true });
+      state.projectConfig.originalUrl = url;
+      renderSidebar();
+      closeModal('invite-link-modal');
+      showToast(url ? 'Đã lưu link Bản gốc.' : 'Đã xóa link Bản gốc.', 'success');
+    } else {
+      await setDoc(getInviteLinksDoc(), {
+        [key]: url,
+        updatedAt: new Date().toISOString(),
+        updatedBy: getUserEmail(fbUser)
+      }, { merge: true });
+      state.inviteLinks[key] = url;
+      renderSidebarInviteLinks();
+      closeModal('invite-link-modal');
+      showToast(url ? `Đã lưu link mời ${meta.label}.` : `Đã xóa link mời ${meta.label}.`, 'success');
+    }
   } catch (err) {
-    console.error('Save invite link error:', err);
+    console.error('Save link error:', err);
     if (errEl) {
       errEl.textContent = 'Không thể lưu đường dẫn lên hệ thống. Vui lòng thử lại.';
       errEl.classList.remove('hidden');
@@ -1124,6 +1153,15 @@ async function handleInviteLinkSubmit(e) {
       btnEl.textContent = 'Lưu link';
     }
   }
+}
+
+function openOriginalLink() {
+  const url = String((state.projectConfig && state.projectConfig.originalUrl) || '').trim();
+  if (!url) {
+    showToast('Chưa gắn link bản gốc. Hãy bấm nút ⋯ → Sửa cạnh nút Xem bản gốc để dán link.', 'error');
+    return;
+  }
+  window.open(url, '_blank', 'noopener,noreferrer');
 }
 
 async function copyInviteLink(key) {
@@ -1230,10 +1268,46 @@ function renderSidebar() {
 
   const actionsEl = document.getElementById('sidebar-actions');
   if (actionsEl) {
+    const originalUrl = String((state.projectConfig && state.projectConfig.originalUrl) || '').trim();
+    const hasOriginalLink = Boolean(originalUrl);
+    const isOriginalMenuOpen = state.openInviteMenuKey === 'original';
+
     actionsEl.innerHTML = `
-      <button type="button" onclick="openOriginalPreviewModal()" class="w-full text-left px-3 py-2 text-xs font-semibold rounded-xl transition ${BTN.view}">
-        Xem bản gốc (${escapeHtml(getSourceLangLabel())})
-      </button>
+      <div class="relative flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl border border-sky-100 bg-sky-50/40" data-invite-menu-wrap>
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-2 h-2 rounded-full shrink-0 ${hasOriginalLink ? 'bg-emerald-500' : 'bg-slate-300'}" title="${hasOriginalLink ? 'Đã gắn link bản gốc' : 'Chưa gắn link bản gốc'}"></span>
+          <span class="text-xs font-semibold text-sky-950 truncate" title="${hasOriginalLink ? escapeAttr(originalUrl) : 'Chưa gắn link bản gốc'}">Bản gốc</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onclick="openOriginalLink()"
+            class="px-2 py-1 text-[11px] font-semibold rounded-lg transition ${BTN.view}"
+          >
+            Xem bản gốc
+          </button>
+          <button
+            type="button"
+            onclick="toggleInviteLinkMenu('original', event)"
+            title="Tùy chọn link bản gốc"
+            aria-label="Tùy chọn link bản gốc"
+            class="w-7 h-7 flex items-center justify-center text-xs font-bold rounded-lg border border-sky-200 bg-white hover:bg-sky-50 text-sky-900 transition"
+          >
+            ⋯
+          </button>
+        </div>
+        ${isOriginalMenuOpen ? `
+          <div class="absolute right-2 top-full mt-1 z-30 w-24 bg-white rounded-xl border border-sky-200 shadow-lg p-1">
+            <button
+              type="button"
+              onclick="openInviteLinkModal('original')"
+              class="w-full px-2.5 py-1.5 text-xs font-semibold text-center rounded-lg transition ${BTN.editCompact}"
+            >
+              Sửa
+            </button>
+          </div>
+        ` : ''}
+      </div>
       <button type="button" onclick="openModal('export-modal')" class="w-full text-left px-3 py-2 text-xs font-semibold rounded-xl transition ${BTN.excelCompact}">
         Xuất dữ liệu
       </button>
@@ -1540,28 +1614,6 @@ async function handleBulkImportSubmit() {
   }
 }
 
-function confirmClearAllQuestions() {
-  const ordered = getOrderedItems();
-  if (ordered.length === 0) return;
-  openConfirmDialog(
-    'Xác nhận xóa toàn bộ bộ câu hỏi',
-    `Bạn có chắc chắn muốn xóa toàn bộ ${ordered.length} mục trong bộ câu hỏi hiện tại? Hành động này không thể hoàn tác.`,
-    async () => {
-      try {
-        const batch = writeBatch(db);
-        ordered.forEach(it => batch.delete(getItemDoc(it.id)));
-        await batch.commit();
-        state.questionsMode = 'view';
-        state.questionsDraft = null;
-        showToast('Đã xóa toàn bộ bộ câu hỏi.', 'success');
-      } catch (err) {
-        console.error('Clear all questions error:', err);
-        showToast('Lỗi khi xóa bộ câu hỏi.', 'error');
-      }
-    }
-  );
-}
-
 function renderQuestionsSection() {
   const cfg = state.projectConfigDraft || state.projectConfig;
   const ordered = getOrderedItems();
@@ -1624,11 +1676,6 @@ function renderQuestionsSection() {
             <button type="button" onclick="enterQuestionsEditMode()" class="px-4 py-2 text-xs sm:text-sm font-bold rounded-xl transition ${BTN.editPrimary}">
               Chỉnh sửa danh sách
             </button>
-            ${ordered.length > 0 ? `
-              <button type="button" onclick="confirmClearAllQuestions()" class="px-3 py-2 text-xs sm:text-sm font-semibold rounded-xl transition ${BTN.dangerCompact}">
-                Xóa tất cả
-              </button>
-            ` : ''}
           </div>
         </div>
 
@@ -3785,45 +3832,6 @@ function openConfirmDialog(title, message, onConfirm) {
   openModal('confirm-modal');
 }
 
-function openOriginalPreviewModal() {
-  const body = document.getElementById('original-preview-modal-body');
-  if (!body) return;
-  const ordered = getOrderedItems();
-
-  if (ordered.length === 0) {
-    body.innerHTML = `
-      <div class="bg-white p-8 rounded-xl border border-sky-200 text-center text-sm text-amber-700 max-w-2xl mx-auto">
-        Bộ câu hỏi bản gốc hiện đang trống. Hãy vào mục <strong>BỘ CÂU HỎI</strong> để thêm câu hỏi.
-      </div>
-    `;
-    openModal('original-preview-modal');
-    return;
-  }
-
-  body.innerHTML = `
-    <div class="bg-white p-6 sm:p-8 rounded-xl border border-sky-200 shadow-sm max-w-3xl mx-auto text-slate-900 space-y-5">
-      <div class="border-b-2 border-sky-800 pb-3 space-y-1">
-        <h2 class="text-xl font-bold text-sky-950">${escapeHtml(getProjectTitle())}</h2>
-        <p class="text-xs text-slate-600">
-          Ngôn ngữ gốc: <strong>${escapeHtml(getSourceLangLabel())}</strong> → Ngôn ngữ đích: <strong>${escapeHtml(getTargetLangLabel())}</strong> • Tổng cộng <strong>${ordered.length} mục</strong>
-        </p>
-      </div>
-
-      <table class="w-full border-collapse text-sm">
-        <tbody>
-          ${ordered.map((it, idx) => `
-            <tr class="border-b border-slate-200">
-              <td class="py-2 pr-3 font-bold text-sky-900 w-10 align-top text-center">${idx + 1}</td>
-              <td class="py-2 text-slate-800 whitespace-pre-wrap leading-relaxed">${escapeHtml(it.source)}</td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-    </div>
-  `;
-  openModal('original-preview-modal');
-}
-
 function matchesFilterKey(sub, filterKey) {
   if (!filterKey || filterKey === 'ALL') return true;
   const fLower = String(filterKey).trim().toLowerCase();
@@ -4322,6 +4330,7 @@ Object.assign(window, {
   toggleInviteLinkMenu,
   openInviteLinkModal,
   handleInviteLinkSubmit,
+  openOriginalLink,
   copyInviteLink,
   setActiveTab,
   setForwardSubTab,
@@ -4341,7 +4350,6 @@ Object.assign(window, {
   saveQuestionsDraft,
   openBulkImportModal,
   handleBulkImportSubmit,
-  confirmClearAllQuestions,
   setSynthesisMode,
   exitSynthesisEditMode,
   setSynthesisFilter,
@@ -4356,7 +4364,6 @@ Object.assign(window, {
   openAccountViewModal,
   openModal,
   closeModal,
-  openOriginalPreviewModal,
   openSubmittedModal,
   downloadSubmittedForwardExcel,
   downloadSubmittedBackExcel,
